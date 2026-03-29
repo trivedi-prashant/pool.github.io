@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pool Winnings & Profit Calculator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f4f9;
+            color: #333;
+            max-width: 960px;
+            margin: 40px auto;
+            padding: 20px;
+        }
+        .container {
+            background: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 5px;
+        }
+        p.subtitle {
+            text-align: center;
+            color: #7f8c8d;
+            margin-top: 0;
+            margin-bottom: 25px;
+        }
+        .controls {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        select, input, button {
+            padding: 10px;
+            font-size: 16px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        .player-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            align-items: center;
+        }
+        .player-row input[type="text"] { flex: 2; }
+        .player-row input[type="number"] { flex: 1; }
+
+        /* date row */
+        .date-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 18px;
+        }
+        .date-row label { font-weight: bold; white-space: nowrap; font-size: 15px; }
+        .date-row input[type="date"] { flex: 1; }
+
+        button {
+            width: 100%;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 10px;
+            transition: background 0.3s;
+        }
+        button:hover { background-color: #2980b9; }
+        button.btn-save { background-color: #27ae60; }
+        button.btn-save:hover { background-color: #1e8449; }
+        button.btn-reset {
+            background-color: #e74c3c;
+            font-size: 13px;
+            padding: 7px 12px;
+            margin-top: 0;
+            width: auto;
+        }
+        button.btn-reset:hover { background-color: #c0392b; }
+        button.btn-export {
+            background-color: #ffffff;
+            color: #0f9d58;
+            border: 2px solid #0f9d58;
+            font-size: 13px;
+            padding: 7px 14px;
+            margin-top: 0;
+            width: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        button.btn-export:hover { background-color: #f0fdf4; }
+
+        #results {
+            margin-top: 20px;
+            padding: 15px;
+            background: #fdfefe;
+            border: 1px solid #e3e8e8;
+            border-radius: 4px;
+            display: none;
+        }
+        .result-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+            font-size: 16px;
+        }
+        .result-item:last-child { border-bottom: none; }
+        .player-name { font-weight: bold; flex: 1; }
+        .winnings-col { flex: 1; text-align: right; color: #555; font-size: 14px; }
+        .net-col { flex: 1; text-align: right; font-weight: bold; }
+        .profit { color: #27ae60; }
+        .loss   { color: #c0392b; }
+        .even   { color: #7f8c8d; }
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            font-weight: bold;
+            border-bottom: 2px solid #ccc;
+            padding-bottom: 8px;
+            margin-bottom: 8px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        /* ── HISTORY TABLE ── */
+        #history-section { margin-top: 35px; display: none; }
+        .history-header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 14px;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .history-header-row h2 { color: #2c3e50; margin: 0 0 3px 0; font-size: 1.1rem; }
+        .history-header-row p  { color: #7f8c8d; font-size: 13px; margin: 0; }
+        .history-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th {
+            background: #f0f3f4;
+            color: #555;
+            font-weight: 700;
+            padding: 9px 10px;
+            text-align: left;
+            border-bottom: 2px solid #ccc;
+            white-space: nowrap;
+        }
+        th.num { text-align: right; }
+        td { padding: 9px 10px; border-bottom: 1px solid #eee; white-space: nowrap; }
+        td.num { text-align: right; }
+        tbody tr:last-child td { border-bottom: none; }
+        tbody tr:hover { background: #fafafa; }
+        tr.totals-row td {
+            background: #f0f3f4;
+            font-weight: bold;
+            border-top: 2px solid #ccc;
+            border-bottom: none;
+        }
+        td.pos  { color: #27ae60; font-weight: bold; }
+        td.neg  { color: #c0392b; font-weight: bold; }
+        td.zero { color: #7f8c8d; }
+        td.dash { color: #ccc; text-align: right; }
+        .place-1 { color: #b7950b; font-weight: bold; }
+        .place-2 { color: #2980b9; font-weight: bold; }
+
+        /* delete button inside table */
+        .btn-del {
+            background: none;
+            border: none;
+            color: #ccc;
+            cursor: pointer;
+            font-size: 16px;
+            padding: 0 4px;
+            margin: 0;
+            width: auto;
+            line-height: 1;
+            transition: color 0.2s;
+        }
+        .btn-del:hover { background: none; color: #e74c3c; }
+
+        /* export hint */
+        #export-hint {
+            display: none;
+            margin-top: 10px;
+            padding: 10px 14px;
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-radius: 4px;
+            font-size: 13px;
+            color: #15803d;
+        }
+        #export-hint a { color: #15803d; font-weight: bold; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🎱 Pool Calculator</h1>
+    <p class="subtitle">Calculates payouts and net profit (£2 buy-in)</p>
+
+    <div class="controls">
+        <label for="playerCount"><strong>Number of Players:</strong></label>
+        <select id="playerCount">
+            <option value="5">5 Players (£10 Pot)</option>
+            <option value="4">4 Players (£8 Pot)</option>
+            <option value="3">3 Players (£6 Pot)</option>
+        </select>
+    </div>
+
+    <!-- Date picker -->
+    <div class="date-row">
+        <label for="gameDate">📅 Game Date:</label>
+        <input type="date" id="gameDate">
+    </div>
+
+    <div id="inputFields"></div>
+
+    <button onclick="handleCalculate()">Calculate Payouts</button>
+
+    <div id="results">
+        <h2>Results</h2>
+        <div class="results-header">
+            <span style="flex:1">Player</span>
+            <span style="flex:1;text-align:right">Gross Win</span>
+            <span style="flex:1;text-align:right">Net Profit</span>
+        </div>
+        <div id="resultsList"></div>
+        <button class="btn-save" onclick="saveWeek()" style="margin-top:14px;">✔ Save as Week <span id="nextWeekNum">1</span></button>
+    </div>
+
+    <!-- SEASON HISTORY -->
+    <div id="history-section">
+        <div class="history-header-row">
+            <div>
+                <h2>📋 Season History</h2>
+                <p id="history-subtitle"></p>
+            </div>
+            <div class="history-actions">
+                <button class="btn-export" onclick="exportToSheets()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect x="3" y="3" width="18" height="18" rx="2" fill="#0f9d58" opacity="0.15"/>
+                        <path d="M8 8h8M8 12h8M8 16h5" stroke="#0f9d58" stroke-width="1.8" stroke-linecap="round"/>
+                        <path d="M16 14l3 3-3 3" stroke="#0f9d58" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    Open in Spreadsheet
+                </button>
+                <button class="btn-reset" onclick="clearHistory()">Reset Season</button>
+            </div>
+        </div>
+
+        <div id="export-hint">
+            ✅ Spreadsheet downloaded! To share online: open <a href="https://sheets.google.com" target="_blank">Google Sheets</a>, click <strong>File → Import</strong>, upload the file, then share the link with your group.
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead id="history-thead"></thead>
+                <tbody id="history-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    const BUY_IN = 2.0;
+    let weeks = JSON.parse(localStorage.getItem('poolWeeks') || '[]');
+
+    // Set date picker to today by default
+    const gameDateInput = document.getElementById('gameDate');
+    gameDateInput.value = new Date().toISOString().slice(0, 10);
+
+    function formatDate(isoString) {
+        // "2026-03-29" → "29-Mar"
+        const [y, m, d] = isoString.split('-');
+        const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        return `${parseInt(d)}-${months[parseInt(m)-1]}`;
+    }
+
+    function calculatePoolWinnings(playerScores) {
+        const players = Object.keys(playerScores);
+        const n = players.length;
+        const prizes = n===5?[6,4]: n===4?[5,3]: n===3?[6]:null;
+        if (!prizes) return null;
+
+        const winnings = {};
+        players.forEach(p => winnings[p] = 0);
+
+        const groups = {};
+        for (const [p,s] of Object.entries(playerScores)) {
+            (groups[s] = groups[s]||[]).push(p);
+        }
+
+        const sorted = Object.keys(groups).map(Number).sort((a,b)=>b-a);
+        let pi = 0;
+        for (const score of sorted) {
+            const tied = groups[score];
+            if (pi >= prizes.length) break;
+            const won = [];
+            for (let i=0; i<tied.length && pi<prizes.length; i++,pi++) won.push(prizes[pi]);
+            const split = won.reduce((a,b)=>a+b,0)/tied.length;
+            tied.forEach(p => winnings[p] = split);
+        }
+        return winnings;
+    }
+
+    function getPlaces(winnings) {
+        const amounts = [...new Set(Object.values(winnings))].sort((a,b)=>b-a);
+        const places = [];
+        let rank = 1;
+        for (const amount of amounts) {
+            const names = Object.keys(winnings).filter(p=>winnings[p]===amount);
+            places.push({rank, names});
+            rank += names.length;
+        }
+        return places;
+    }
+
+    const playerCountSelect = document.getElementById('playerCount');
+
+    function renderInputs() {
+        const count = parseInt(playerCountSelect.value);
+        const div = document.getElementById('inputFields');
+        div.innerHTML = '';
+        for (let i=1; i<=count; i++) {
+            div.innerHTML += `
+            <div class="player-row">
+                <input type="text" id="name_${i}" placeholder="Player ${i} Name" value="Player ${i}">
+                <input type="number" id="score_${i}" placeholder="Score" value="0">
+            </div>`;
+        }
+    }
+
+    function handleCalculate() {
+        const count = parseInt(playerCountSelect.value);
+        const playerScores = {};
+        for (let i=1; i<=count; i++) {
+            let name = document.getElementById(`name_${i}`).value.trim() || `Player ${i}`;
+            while (playerScores[name] !== undefined) name += '*';
+            const score = parseFloat(document.getElementById(`score_${i}`).value) || 0;
+            playerScores[name] = score;
+        }
+
+        const winnings = calculatePoolWinnings(playerScores);
+        if (!winnings) return;
+
+        const resultsList = document.getElementById('resultsList');
+        resultsList.innerHTML = '';
+        Object.entries(winnings).sort((a,b)=>b[1]-a[1]).forEach(([player, amount]) => {
+            const net = amount - BUY_IN;
+            let cls='even', txt='£0.00';
+            if (net>0) { cls='profit'; txt=`+£${net.toFixed(2)}`; }
+            else if (net<0) { cls='loss'; txt=`-£${Math.abs(net).toFixed(2)}`; }
+            resultsList.innerHTML += `
+            <div class="result-item">
+                <span class="player-name">${player}</span>
+                <span class="winnings-col">£${amount.toFixed(2)}</span>
+                <span class="net-col ${cls}">${txt}</span>
+            </div>`;
+        });
+
+        document.getElementById('results').style.display = 'block';
+        document.getElementById('nextWeekNum').textContent = weeks.length + 1;
+        window._pending = { playerScores, winnings, count };
+    }
+
+    function saveWeek() {
+        if (!window._pending) return;
+        const { playerScores, winnings, count } = window._pending;
+        const pot = count * BUY_IN;
+        const dateVal = gameDateInput.value || new Date().toISOString().slice(0,10);
+        const results = {};
+        for (const [p, gross] of Object.entries(winnings)) {
+            results[p] = { gross, net: gross - BUY_IN };
+        }
+        weeks.push({
+            weekNum: weeks.length + 1,
+            date: formatDate(dateVal),
+            players: Object.keys(playerScores),
+            pot, results,
+            places: getPlaces(winnings),
+            playerCount: count
+        });
+        localStorage.setItem('poolWeeks', JSON.stringify(weeks));
+        document.getElementById('results').style.display = 'none';
+        window._pending = null;
+        renderInputs();
+        renderTable();
+    }
+
+    function deleteWeek(idx) {
+        if (!confirm(`Delete Week ${weeks[idx].weekNum} (${weeks[idx].date})? This cannot be undone.`)) return;
+        weeks.splice(idx, 1);
+        // Renumber
+        weeks.forEach((w, i) => w.weekNum = i + 1);
+        localStorage.setItem('poolWeeks', JSON.stringify(weeks));
+        renderTable();
+    }
+
+    function allPlayers() {
+        const set = new Set();
+        weeks.forEach(w => w.players.forEach(p => set.add(p)));
+        return [...set];
+    }
+
+    function renderTable() {
+        const section = document.getElementById('history-section');
+        if (weeks.length === 0) { section.style.display = 'none'; return; }
+        section.style.display = 'block';
+
+        const players = allPlayers();
+        const totals = {};
+        players.forEach(p => totals[p] = 0);
+        weeks.forEach(w => {
+            players.forEach(p => {
+                if (w.results[p] !== undefined) totals[p] += w.results[p].net;
+            });
+        });
+
+        const totalPot = weeks.reduce((s,w) => s + w.pot, 0);
+        document.getElementById('history-subtitle').textContent =
+            `${weeks.length} week${weeks.length !== 1 ? 's' : ''} played · £${totalPot.toFixed(0)} total pot`;
+
+        // Header — extra column for delete
+        let hRow = `<tr>
+            <th></th>
+            <th>Week</th><th>Date</th><th class="num">Table (£)</th><th class="num">Count</th>
+            <th>Winners</th><th>Win 1</th><th>Win 2</th>`;
+        players.forEach(p => hRow += `<th class="num">${p}</th>`);
+        hRow += `</tr>`;
+        document.getElementById('history-thead').innerHTML = hRow;
+
+        // Data rows
+        let rows = '';
+        weeks.forEach((w, idx) => {
+            const p1 = w.places.find(pl => pl.rank === 1);
+            const p2 = w.places.find(pl => pl.rank === 2);
+            rows += `<tr>
+                <td><button class="btn-del" title="Delete this week" onclick="deleteWeek(${idx})">✕</button></td>
+                <td>Week ${w.weekNum}</td>
+                <td>${w.date}</td>
+                <td class="num">£${w.pot}</td>
+                <td class="num">${w.playerCount}</td>
+                <td>${p1 ? p1.names.length : ''}</td>
+                <td class="place-1">${p1 ? p1.names.join(', ') : ''}</td>
+                <td class="place-2">${p2 ? p2.names.join(', ') : ''}</td>`;
+            players.forEach(p => {
+                if (w.results[p] !== undefined) {
+                    const net = w.results[p].net;
+                    const cls = net > 0 ? 'pos' : net < 0 ? 'neg' : 'zero';
+                    const txt = net > 0 ? `+${net.toFixed(1)}` : net.toFixed(1);
+                    rows += `<td class="${cls} num">${txt}</td>`;
+                } else {
+                    rows += `<td class="dash">—</td>`;
+                }
+            });
+            rows += `</tr>`;
+        });
+
+        // Totals row — empty cell for delete column
+        rows += `<tr class="totals-row"><td></td><td colspan="7">TOTAL</td>`;
+        players.forEach(p => {
+            const t = totals[p];
+            const cls = t > 0 ? 'pos' : t < 0 ? 'neg' : 'zero';
+            const txt = t > 0 ? `+${t.toFixed(1)}` : t.toFixed(1);
+            rows += `<td class="${cls} num">${txt}</td>`;
+        });
+        rows += `</tr>`;
+        document.getElementById('history-tbody').innerHTML = rows;
+    }
+
+    function exportToSheets() {
+        if (weeks.length === 0) return;
+        const players = allPlayers();
+        const totals = {};
+        players.forEach(p => totals[p] = 0);
+        weeks.forEach(w => {
+            players.forEach(p => {
+                if (w.results[p] !== undefined) totals[p] += w.results[p].net;
+            });
+        });
+
+        const header = ['Week', 'Date', 'Table (£)', 'Players', 'Winners', 'Win 1', 'Win 2', ...players];
+        const dataRows = weeks.map(w => {
+            const p1 = w.places.find(pl => pl.rank === 1);
+            const p2 = w.places.find(pl => pl.rank === 2);
+            const row = [
+                `Week ${w.weekNum}`, w.date, w.pot, w.playerCount,
+                p1 ? p1.names.length : '',
+                p1 ? p1.names.join(', ') : '',
+                p2 ? p2.names.join(', ') : '',
+            ];
+            players.forEach(p => row.push(w.results[p] !== undefined ? w.results[p].net : ''));
+            return row;
+        });
+        const totalsRow = ['TOTAL', '', '', '', '', '', '', ...players.map(p => totals[p])];
+
+        const ws = XLSX.utils.aoa_to_sheet([header, ...dataRows, totalsRow]);
+        ws['!cols'] = [{wch:10},{wch:10},{wch:10},{wch:8},{wch:8},{wch:18},{wch:18},...players.map(()=>({wch:10}))];
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Season History');
+        XLSX.writeFile(wb, `pool-season-${new Date().toISOString().slice(0,10)}.xlsx`);
+
+        const hint = document.getElementById('export-hint');
+        hint.style.display = 'block';
+        setTimeout(() => hint.style.display = 'none', 12000);
+    }
+
+    function clearHistory() {
+        if (!confirm('Reset all season data? This cannot be undone.')) return;
+        weeks = [];
+        localStorage.removeItem('poolWeeks');
+        document.getElementById('export-hint').style.display = 'none';
+        renderTable();
+    }
+
+    playerCountSelect.addEventListener('change', renderInputs);
+    renderInputs();
+    renderTable();
+</script>
+</body>
+</html>
